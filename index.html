@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fénix - Inteligencia Onírica</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Space+Grotesk:wght@300;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --gold-light: #f6e05e;
+            --gold: #d4af37;
+            --gold-dark: #b8860b;
+            --bg-black: #0a0a0a;
+        }
+        body {
+            background-color: var(--bg-black);
+            color: white;
+            font-family: 'Space Grotesk', sans-serif;
+            margin: 0;
+            overflow-x: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .font-serif { font-family: 'Playfair Display', serif; }
+        
+        .particle {
+            position: absolute;
+            background: radial-gradient(circle, var(--gold-light) 0%, transparent 80%);
+            border-radius: 50%;
+            pointer-events: none;
+            opacity: 0;
+            animation: float 6s infinite ease-in-out;
+        }
+
+        @keyframes float {
+            0% { transform: translateY(0) translateX(0) scale(0.5); opacity: 0; }
+            20% { opacity: 0.8; }
+            50% { transform: translateY(-50vh) translateX(30px) scale(1.2); }
+            100% { transform: translateY(-100vh) translateX(-20px) scale(0.5); opacity: 0; }
+        }
+
+        .glass {
+            background: rgba(15, 15, 15, 0.9);
+            backdrop-filter: blur(25px);
+            border: 1px solid rgba(212, 175, 55, 0.25);
+            border-radius: 32px;
+            box-shadow: 0 30px 60px -12px rgba(0, 0, 0, 0.8);
+        }
+
+        .glow-gold { text-shadow: 0 0 25px rgba(212, 175, 55, 0.5); }
+        
+        .btn-gold {
+            background: linear-gradient(135deg, var(--gold-light), var(--gold-dark));
+            color: black;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 4px 15px rgba(212, 175, 55, 0.2);
+        }
+        .btn-gold:hover:not(:disabled) { 
+            transform: scale(1.03); 
+            box-shadow: 0 0 40px rgba(212, 175, 55, 0.7);
+        }
+
+        .number-box {
+            background: linear-gradient(145deg, #1a1a1a, #020202);
+            border: 1px solid rgba(212, 175, 55, 0.3);
+            border-radius: 20px;
+        }
+
+        #stars-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%; z-index: -1;
+            background: radial-gradient(circle at 50% 100%, #1c1505 0%, #000 70%);
+        }
+
+        .typing::after {
+            content: '';
+            display: inline-block;
+            width: 8px;
+            height: 1.2em;
+            background: var(--gold);
+            margin-left: 4px;
+            vertical-align: middle;
+            animation: blink 0.8s infinite;
+        }
+        @keyframes blink { 50% { opacity: 0; } }
+    </style>
+</head>
+<body>
+    <div id="stars-container"></div>
+    <div id="particles"></div>
+
+    <div class="w-full max-w-lg px-4 py-10 relative z-10">
+        <header class="text-center mb-12">
+            <div class="inline-block">
+                <h1 class="text-7xl md:text-8xl font-serif font-bold glow-gold mb-2 tracking-tighter text-[#d4af37]">Fénix</h1>
+            </div>
+            <p class="text-gold/50 tracking-[0.5em] text-[10px] uppercase font-bold mt-2">Sabiduría de lo Invisible</p>
+        </header>
+
+        <div class="glass p-8 shadow-2xl mb-10 border-gold/20">
+            <div class="flex items-center gap-2 mb-4">
+                <div class="w-2 h-2 bg-gold rounded-full animate-pulse"></div>
+                <label class="block text-gray-400 text-xs uppercase tracking-widest font-bold">Confía tu sueño al fuego:</label>
+            </div>
+            
+            <textarea id="dreamInput" 
+                class="w-full bg-black/40 border border-gold/10 rounded-2xl p-5 text-white text-lg focus:outline-none focus:border-gold/40 transition-all placeholder-gray-700 h-44 mb-8 resize-none shadow-inner"
+                placeholder="Escribe aquí... (ej: Soñé con mi papá)"></textarea>
+            
+            <button id="mainBtn" onclick="interpretarSueñoPro()" class="btn-gold w-full py-6 rounded-2xl font-black text-lg uppercase tracking-[0.2em] flex justify-center items-center gap-4 group">
+                <span id="btnText">INVOCAR RESPUESTA</span>
+                <div id="spinner" class="loading-ring hidden"></div>
+            </button>
+        </div>
+
+        <div id="resultArea" class="hidden space-y-10 pb-20">
+            <div class="glass p-8 border-l-4 border-gold relative overflow-hidden">
+                <h3 class="text-gold/70 font-black text-xs uppercase mb-6 tracking-[0.4em]">Revelación:</h3>
+                <p id="mainText" class="text-xl leading-relaxed text-gray-200 italic font-medium min-h-[120px]"></p>
+            </div>
+
+            <div class="text-center">
+                <h3 class="text-gold/60 font-black text-[10px] uppercase mb-6 tracking-[0.5em]">Frecuencias de Suerte</h3>
+                <div class="grid grid-cols-4 gap-4" id="numGrid"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let audioCtx;
+
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playTick() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine'; 
+            osc.frequency.setValueAtTime(800 + Math.random() * 400, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.03, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.04);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.04);
+        }
+
+        function playFinalBell() {
+            if (!audioCtx) return;
+            [523.25, 659.25, 783.99].forEach((f, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(f, audioCtx.currentTime + (i * 0.1));
+                gain.gain.setValueAtTime(0.05, audioCtx.currentTime + (i * 0.1));
+                gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 2.5);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(audioCtx.currentTime + (i * 0.1));
+                osc.stop(audioCtx.currentTime + 3);
+            });
+        }
+
+        function createParticles() {
+            const container = document.getElementById('particles');
+            container.innerHTML = '';
+            for(let i=0; i<60; i++) {
+                const p = document.createElement('div');
+                p.className = 'particle';
+                const size = Math.random() * 6 + 2 + 'px';
+                p.style.width = size; p.style.height = size;
+                p.style.left = Math.random() * 100 + 'vw';
+                p.style.top = (Math.random() * 100 + 100) + 'vh';
+                p.style.animationDelay = Math.random() * 8 + 's';
+                p.style.animationDuration = (Math.random() * 3 + 4) + 's';
+                container.appendChild(p);
+            }
+        }
+
+        const interpretaciones = [
+            // PERSONAS Y FAMILIA (NUEVA CORRECCIÓN)
+            {
+                keywords: ["papa", "padre", "viejo", "papi"],
+                text: "La figura paterna en tus sueños simboliza la autoridad, la protección o las reglas que rigen tu vida. Verlo es un llamado a conectar con tu propia fuerza y sentido del deber."
+            },
+            {
+                keywords: ["mama", "madre", "mami", "vieja"],
+                text: "Tu madre representa la nutrición, el instinto y tu lado emocional más profundo. Su presencia indica una necesidad de cuidado o el nacimiento de algo nuevo en tu interior."
+            },
+            {
+                keywords: ["hermano", "hermana", "primo", "prima", "tio", "tia"],
+                text: "Los parientes simbolizan aspectos de tu propia personalidad que compartes con ellos o conflictos de identidad que buscas resolver."
+            },
+            {
+                keywords: ["amigo", "amiga", "conocido", "vecino"],
+                text: "Soñar con amistades refleja tu necesidad de apoyo social o características de esa persona que desearías integrar en tu vida."
+            },
+            // ANIMALES
+            {
+                keywords: ["leon", "tigre", "leopardo", "pantera", "tiburón", "lobo", "depredador"],
+                text: "La presencia de un gran depredador indica que estás lidiando con una fuerza poderosa que te intimida o el despertar de tu propio coraje salvaje."
+            },
+            {
+                keywords: ["mariposa", "pajaro", "ave", "aguila", "halcon", "colibri", "vuelo", "volar"],
+                text: "Criaturas aladas simbolizan libertad y elevación. Ver una mariposa indica una metamorfosis inminente en tu vida personal."
+            },
+            {
+                keywords: ["hormiga", "abeja", "mosca", "cienpie", "ciempie", "bicho", "insecto"],
+                text: "Los insectos sugieren pequeños detalles o molestias que están consumiendo tu paciencia. Es un llamado a la organización."
+            },
+            {
+                keywords: ["serpiente", "vibora", "culebra", "dragon"],
+                text: "La serpiente habla de renovación y sabiduría oculta. Es el proceso de mudar de piel para dejar atrás lo que ya no te sirve."
+            },
+            // FORTUNA
+            {
+                keywords: ["loteria", "loto", "rifa", "sorteo", "azar", "gane", "ganar", "premio"],
+                text: "Ganar un premio simboliza un cambio repentino de destino y la apertura de tu mente a la abundancia."
+            },
+            // DINERO
+            {
+                keywords: ["diner", "moned", "billet", "oro", "plata"],
+                text: "El dinero refleja tu autopercepción y valor personal. Encontrar tesoros indica que redescubres talentos olvidados."
+            }
+        ];
+
+        const cierres = [
+            "No siempre es lo que ves, sino cómo te hace sentir.",
+            "Tu alma está despierta. Camina con paso firme.",
+            "Recuerda: el Fénix solo renace cuando las cenizas son reales.",
+            "Lo que buscas afuera, ya vive en tu interior."
+        ];
+
+        window.onload = createParticles;
+
+        async function typeWriter(text, elementId) {
+            const el = document.getElementById(elementId);
+            el.innerHTML = "";
+            el.classList.add('typing');
+            const words = text.split(" ");
+            for (let i = 0; i < words.length; i++) {
+                el.innerHTML += words[i] + " ";
+                playTick(); 
+                await new Promise(r => setTimeout(r, 65 + Math.random() * 45));
+            }
+            el.classList.remove('typing');
+            playFinalBell();
+        }
+
+        function interpretarSueñoPro() {
+            initAudio(); 
+            const input = document.getElementById('dreamInput');
+            const dream = input.value.trim().toLowerCase();
+            if (dream.length < 3) return;
+
+            const btn = document.getElementById('mainBtn');
+            const resultArea = document.getElementById('resultArea');
+            const numGrid = document.getElementById('numGrid');
+
+            btn.disabled = true;
+            document.getElementById('spinner').classList.remove('hidden');
+            resultArea.classList.add('hidden');
+
+            setTimeout(async () => {
+                let fragmentos = [];
+                
+                // Prioridad 1: Personas (Familia)
+                const personasKeywords = ["papa", "mama", "herman", "tio", "tia", "abuel", "amigo", "amiga"];
+                const tienePersona = personasKeywords.some(k => dream.includes(k));
+
+                interpretaciones.forEach(item => {
+                    const match = item.keywords.some(k => dream.includes(k));
+                    if (match) fragmentos.push(item.text);
+                });
+
+                let respuesta = "";
+                if (fragmentos.length > 0) {
+                    respuesta = [...new Set(fragmentos)].join(" ");
+                } else {
+                    // Si no hay keywords pero es corto, antes de decir "criatura", chequeamos si parece humano o genérico
+                    if (tienePersona) {
+                        respuesta = "La figura que vislumbro en tu sueño es un puente hacia tus raíces y afectos. Representa una guía emocional que tu subconsciente está trayendo al presente.";
+                    } else if (dream.includes("animal") || dream.includes("bicho")) {
+                        respuesta = "La criatura que vislumbro es un espejo de tus instintos más primarios, pidiendo ser escuchados.";
+                    } else {
+                        respuesta = "El Fénix observa hilos de una visión profunda. Representa una transición espiritual que requiere que guardes silencio y escuches tu interior.";
+                    }
+                }
+
+                respuesta += " " + cierres[Math.floor(Math.random() * cierres.length)];
+
+                const seed = dream.length + new Date().getMilliseconds();
+                numGrid.innerHTML = '';
+                for(let i=1; i<=4; i++) {
+                    let n = ((seed * i * 43) % 99 + 1).toString().padStart(2, '0');
+                    numGrid.innerHTML += `<div class="number-box p-4 flex flex-col items-center"><span class="text-3xl font-black text-white">${n}</span></div>`;
+                }
+
+                resultArea.classList.remove('hidden');
+                btn.disabled = false;
+                document.getElementById('spinner').classList.add('hidden');
+                
+                await typeWriter(respuesta, "mainText");
+            }, 1200);
+        }
+    </script>
+</body>
+</html>
